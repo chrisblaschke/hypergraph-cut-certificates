@@ -447,8 +447,7 @@ The interval tests check 81 exhaustive two-variable cross-budget tables and 40 p
 Two limits apply. First, the end-to-end evidence for the LP step comes from Z3. The 23 ellipsoid runs finish through the exact shortcuts in \texttt{verify/bitlp.py}, and the ellipsoid iteration itself runs only on four two-variable systems. Second, these are finite tests, so they do not prove the algorithm or the LP implementation.
 
 \section*{Use of AI tools}
-% TODO(Chris): approve this statement
-GPT-6.2 (OpenAI) produced the proofs, the algorithm, the Python checks and the Lean formalization under the author's direction. Gemini 4 (Google) edited the text. Claude Opus 5.5 and Claude Fable 5.2 (Anthropic) reviewed the proofs and artifacts. Lean 4 checks only the statements listed in Section~\ref{sec:verify}. The author takes responsibility for the content.
+GPT-6.2 (OpenAI) produced the proofs, the algorithm, the Python checks and the Lean formalization under the author's direction. Gemini 4 (Google) edited the text. Claude Opus 5.5 (Anthropic) reviewed the proofs and artifacts, and Claude Fable 5.2 (Anthropic) coordinated the revision and checked the test evidence. Lean 4 checks only the statements listed in Section~\ref{sec:verify}. The author takes responsibility for the content.
 
 \begin{thebibliography}{99}
 \bibitem{apers22} S.~Apers, Y.~Efron, P.~Gawrychowski, T.~Lee, S.~Mukhopadhyay, and D.~Nanongkai. Cut Query Algorithms with Star Contraction. \emph{FOCS 2022}, pp.~507--518. \url{https://arxiv.org/abs/2201.05674}.
