@@ -115,7 +115,8 @@ def peel(F,U,b,q,n,st):
             a=sum(list(bits(g))[:g.bit_count()//2]);trim(a);trim(g^a)
     trim(U^T);return z,mass(z)
 
-def solve(n,k,oracle,st=None,audit=None,backend='ellipsoid'):
+def solve(n,k,oracle,st=None,audit=None,backend='ellipsoid',*,metadata=None):
+    """Optionally record the final block count m and the residual rank bound r."""
     st=Counter() if st is None else st;check(n>=1 and k>=1,'domain');B=ceil(2*k);q=cutoff(B);q+=q%2;r=q+1;D=r*(r-1)//2;C=2*D*ceil(k)
     U=(1<<n)-1;blocks={v:v for v in bits(U)};P=Counter();M=Counter();G=Counter();J=Counter();todo=None;old=0;cost=0
     scan=True
@@ -125,6 +126,7 @@ def solve(n,k,oracle,st=None,audit=None,backend='ellipsoid'):
         nonlocal P,M,G,U,todo,old,scan
         scan=True
         if todo is not None:
+            st['phase II merge']+=1
             common=nbs(M,x)&nbs(M,y);todo={(((e^y)|x) if e&y else e) for e in todo if e!=x|y};todo.update(x|v for v in bits(common))
         J[x|y]+=k;blocks[x]|=blocks.pop(y);U^=y;old&=~(x|y);P=project(P,x,y);M=project(M,x,y);G=project(G,x,y)
     while True:
@@ -153,6 +155,7 @@ def solve(n,k,oracle,st=None,audit=None,backend='ellipsoid'):
         if tail:
             edge=e|tail;check(w>=1,'physical floor');P[edge]+=w;G[edge]+=D;cost+=edge.bit_count()-1;st['peel']+=1;scan=True
             if todo is not None:
+                st['phase II peel']+=1
                 st['phase II peel',e]+=1
                 todo.add(e)
         elif todo is None:M[e]+=1;G[e]+=1;cost+=1;st['mark']+=1;scan=True
@@ -167,4 +170,5 @@ def solve(n,k,oracle,st=None,audit=None,backend='ellipsoid'):
     res=fit(H,U,r,backend);peeled=P.copy();P.update(res);todo=None
     while (ab:=safe(U,P,k)):
         res=project(res,*ab);peeled=project(peeled,*ab);merge(*ab);st['final merge']+=1
+    if metadata is not None:metadata.update(m=len(blocks),r=r)
     st['queries']+=cache.cache_info().misses;peeled.update(reduce_support(res));peeled.update(J);return peeled

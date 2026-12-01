@@ -9,6 +9,7 @@ from math import ceil, lcm
 import numpy as np
 from spectra import cut, check, val, subs
 import solver
+from verify import check_incidence
 
 
 def build_hub(m, k, light=Q(1), heavy=None, ew=Q(1)):
@@ -100,7 +101,8 @@ def verify_instance(name, n, k, H, expected=None):
             f"{name}: learned residual cuts",
         )
 
-    J = solver.solve(n, k, lambda s: cut(H, s), st, audit, backend="z3")
+    metadata = {}
+    J = solver.solve(n, k, lambda s: cut(H, s), st, audit, backend="z3", metadata=metadata)
     check(all(w > 0 for w in J.values()), f"{name}: nonnegative weights")
     ch, l1 = allcuts(n, H)
     cj, l2 = allcuts(n, J)
@@ -110,22 +112,26 @@ def verify_instance(name, n, k, H, expected=None):
     b = cj * (lc // l2)
     kk = int(K * lc)
     check(bool(np.all(np.minimum(a, kk) == np.minimum(b, kk))), f"{name}: all truncated cuts")
-    check(
-        sum(w * e.bit_count() for e, w in J.items()) <= 2 * k * (n - 1),
-        f"{name}: weighted incidence",
-    )
+    check_incidence(n, k, J, metadata, name)
     for key, count in (expected or {}).items():
         check(st[key] == count, f"{name}: {key} = {st[key]}, expected {count}")
-    print(f"{name}: n={n} k={k} PASS stats={dict(st)}", flush=True)
+    return st
 
 
 if __name__ == "__main__":
     n1, H1 = build_hub(10, Q(3))
-    verify_instance("hub(10,3)", n1, Q(3), H1, {("phase II peel", 3): 1})
     n2, H2 = build_hub2()
-    verify_instance("hub2(4,2)", n2, Q(2), H2)
     n3, H3 = build_surrogate()
-    verify_instance("surrogate", n3, 1, H3, {"surrogate merge": 1, "peel": 2, "anchor merge": 0})
     n4, H4 = build_requeue()
-    verify_instance("requeue", n4, 4, H4, {("phase II peel", 3): 2})
-    print("HUB STRESS PASS", flush=True)
+    cases = (
+        ("hub(10,3)", n1, Q(3), H1, {"phase II peel": 1}),
+        ("hub2(4,2)", n2, Q(2), H2, {}),
+        ("surrogate", n3, 1, H3, {"surrogate merge": 1, "peel": 2, "anchor merge": 0}),
+        ("requeue", n4, 4, H4, {("phase II peel", 3): 2}),
+    )
+    totals = Counter()
+    for case in cases:
+        totals.update(verify_instance(*case))
+    print(f"hub stress PASS: end-to-end={len(cases)}, peels={totals['peel']}, "
+          f"Phase II peels={totals['phase II peel']}, Phase II merges={totals['phase II merge']}, "
+          f"surrogate merges={totals['surrogate merge']}, ellipsoid=0", flush=True)

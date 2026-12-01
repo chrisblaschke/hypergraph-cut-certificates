@@ -14,6 +14,9 @@ uv run --no-project --with z3-solver --with networkx python -O check_lp.py
 echo "== challenges.py (-O) =="
 uv run --no-project --with z3-solver --with networkx python -O challenges.py
 
+echo "== random_e2e.py (-O) =="
+uv run --no-project --with z3-solver --with networkx python -O random_e2e.py
+
 echo "== hub_stress.py (-O) =="
 uv run --no-project --with z3-solver --with networkx --with numpy python -O hub_stress.py
 
