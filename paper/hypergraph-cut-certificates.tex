@@ -1,0 +1,372 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,microtype,hyperref}
+\emergencystretch=1.5em
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\Q}{\mathbb{Q}}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\F}{\mathbb{F}}
+\newcommand{\supp}{\operatorname{supp}}
+\title{Polynomial-time hypergraph CUT-query certificates\\and an integrality dichotomy}
+\author{Chris Blaschke\\Ax0s}
+\date{December 1, 2026}
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We consider constructing sparse cut certificates for an unknown nonnegative weighted hypergraph $H = (V, E, w)$ on $n$ known vertices accessed solely through exact CUT-value queries $S \mapsto c_H(S)$, with no restriction on hyperedge rank, parity, or overlap. Whenever every positive edge weight is at least a known floor $a > 0$, we give a deterministic polynomial-time algorithm that, for every real threshold $k a$ ($k \ge 1$), makes
+\[
+  O\!\left(n(1+k)^4 \log^5(2+k) + n(1+k)^3 \log^2(2+k)\log(2n)\right)
+\]
+distinct CUT queries and outputs a nonnegative weighted hypergraph $J$ on $V$ satisfying $\min(k a, c_J(S)) = \min(k a, c_H(S))$ for every $S \subseteq V$. In units of $a$, the certificate has weighted incidence $\sum_e w_J(e)|e| \le 2k(n-1)$ and unweighted support incidence $O(n(1+k)^3\log(2+k))$. Doubling $k$ computes an exact global minimum cut whenever $\lambda/a = o(n^{1/4}/\log^{5/4}(2n))$ in $o(n^2)$ deterministic queries and polynomial time. In contrast, we prove that unless $\mathrm{P} = \mathrm{NP}$, no deterministic polynomial-time algorithm always outputs an integer-weighted certificate on integral hypergraph CUT oracles, via reduction from Holyer's triangle edge-partition problem. The algorithm combines a tight logarithmic sparse cut-identifiability threshold ($2\log_2 B + O(1)$), a three-table interval dynamic program that computes physical edge weights without sparse feasibility search or rounding, splitter-free positive Boolean Walsh prefix interpolation, a two-phase persistent mark graph, and a zero-one realization linear program. The core algebraic and structural theorems are machine-checked in Lean 4.33.1 with Mathlib, and the end-to-end algorithm (including a polynomial-bit rational ellipsoid LP backend) is verified in exact Python suites.
+\end{abstract}
+
+\section{Introduction}
+
+Given a known vertex set $V$ of size $n \ge 1$ and an unknown nonnegative weighted hypergraph $H = (V, E, w)$, a \emph{CUT query} takes a subset $S \subseteq V$ and returns the total weight
+\[
+  c_H(S) = \sum_{e \in E} w(e)\,\delta_e(S), \qquad \delta_e(S) = \mathbf{1}[e \cap S \neq \emptyset \text{ and } e \setminus S \neq \emptyset].
+\]
+Zero-weight edges and loops (sets of size at most one) contribute nothing to cuts and are discarded; parallel edges are aggregated. Let $\lambda(H) = \min_{\emptyset \subsetneq S \subsetneq V} c_H(S)$ denote the global minimum cut for $n \ge 2$.
+
+For simple and weighted graphs (rank $2$), global minimum cut is solvable in $\widetilde{O}(n)$ randomized CUT queries~\cite{rsw18,mn20,apers22} and deterministic $\widetilde{O}(n^{3/2})$ CUT queries~\cite{lee26}. For general hypergraphs, nonidentifiability creates a fundamental barrier: distinct hypergraphs can induce identical cut functions (for example, a unit $3$-edge has the same cut function as a triangle of three weight-$1/2$ graph edges). Without structural restrictions, symmetric submodular function minimization gives $O(n^3)$ deterministic value queries~\cite{queyranne98} and $\widetilde{O}(n^2)$ randomized queries~\cite{cq21,jiang21}. Recently, Chakrabarty and Liao~\cite{cl26} gave $O(n)$ expected CUT queries for weighted hypergraph connectivity ($k=1$, extending Harvey's deterministic $O(n\log n)$ connectivity bound~\cite{harvey08}), deterministic $O(2^r k n \log n)$ certificate queries for bounded-rank even-parity hypergraphs, and deterministic $O(\min(n^2, k n^{3/2})\log n)$ queries for linear hypergraphs. In their linear-hypergraph construction they replace $3$-edges with pairs to obtain non-subhypergraph cut-equivalent certificates, and note that extending this replacement to $5$-edges and higher odd ranks remained open.
+
+We resolve the fixed- and polynomial-threshold certificate problem for arbitrary-rank, arbitrary-overlap, arbitrary-parity hypergraphs with a positive weight floor, and establish a sharp computational separation between rational and integer outputs.
+
+\begin{theorem}[Deterministic polynomial-time cut certificates]\label{thm:main}
+Suppose every positive edge weight of $H = (V, E, w)$ is at least a known floor $a > 0$. For every real threshold $k a$ with $k \ge 1$, a deterministic algorithm outputs a nonnegative weighted hypergraph $J$ on $V$ satisfying
+\[
+  \min(k a, c_J(S)) = \min(k a, c_H(S)) \qquad \text{for every } S \subseteq V.
+\]
+The algorithm makes
+\[
+  O\!\left(n(1+k)^4\log^5(2+k) + n(1+k)^3\log^2(2+k)\log(2n)\right)
+\]
+distinct (cached) CUT queries and runs in deterministic polynomial time. In units of $a$, $J$ has weighted incidence $\sum_e w_J(e)|e| \le 2k(n-1)$ and unweighted support incidence $O(n(1+k)^3\log(2+k))$. For integral capacities ($a = 1$, integer $k$), the output is rational and bit complexity is $\mathrm{poly}(n, k, \log(2+M))$, where $M$ bounds the largest queried cut value. For rational capacities and rational $a, k$, bit complexity is polynomial in $n$, $k$, and the maximum bit length of queried values and parameters. For arbitrary real capacities at least $a$, computation is polynomial in exact real arithmetic with comparisons.
+\end{theorem}
+
+\begin{corollary}[Global minimum cut below threshold]\label{cor:mincut}
+With no additional CUT queries, one can decide whether $\lambda(H) \ge k a$ and, if $\lambda(H) < k a$, return an exact minimizing shore and value by running explicit hypergraph minimum cut on $J$. Doubling $k$ until an unsaturated cut appears computes an exact global minimum cut in deterministic
+\[
+  O\!\left(n(1+\lambda/a)^4\log^5(2+\lambda/a) + n(1+\lambda/a)^3\log^2(2+\lambda/a)\log(2n)\right)
+\]
+CUT queries and polynomial time. This bound is $o(n^2)$ whenever $\lambda/a = o(n^{1/4}/\log^{5/4}(2n))$.
+\end{corollary}
+
+The output $J$ of Theorem~\ref{thm:main} is a cut-equivalent certificate, not necessarily a subhypergraph of $H$ and not necessarily a lower bound on cuts exceeding $k a$. On integral inputs, one might ask whether a polynomial-time algorithm can always return an \emph{integer}-weighted certificate. Our second main result shows that this stronger output requirement is intractable.
+
+\begin{theorem}[NP-hardness of literal integer certificates]\label{thm:nphard}
+Unless $\mathrm{P} = \mathrm{NP}$, no deterministic polynomial-time algorithm always outputs an integer-weighted hypergraph $J$ satisfying $\min(k, c_J(S)) = \min(k, c_H(S))$ for all $S \subseteq V$ on integral hypergraph CUT oracles, even when the oracle is computable in polynomial time on the reduction and the algorithm is promised only to succeed on valid integral hypergraph oracles.
+\end{theorem}
+
+Theorem~\ref{thm:nphard} obstructs forcing an integral hypergraph output; it does not obstruct threshold decision, computing a minimizing shore, or outputting the rational certificate of Theorem~\ref{thm:main}.
+
+The algorithmic core rests on a sharp logarithmic identifiability cutoff for sparse cut-equivalent hypergraphs and an exact interval dynamic program that computes physical weights past that cutoff without solving sparse feasibility or rounding.
+
+\begin{theorem}[Logarithmic sparse cut identifiability and $L_1$ stability]\label{thm:ident}
+Let $w_1, w_2$ be nonnegative real edge-weight functions on nonloop subsets of $V$ having identical cut functions.
+\begin{enumerate}
+  \item If each of $w_1, w_2$ has at most $B \ge 1$ distinct positive edges, then $w_1(E) = w_2(E)$ for every subset $E \subseteq V$ with
+  \[
+    |E| \ge \lfloor \log_2(2B(2B+1)) \rfloor + 1 = 2\log_2 B + O(1).
+  \]
+  \item The leading factor $2\log_2 B$ is sharp up to an additive constant: for every integer $u \ge 2$, two integral hypergraphs with $3 \cdot 2^{u-1}$ unit copies each (counted before aggregating parallel copies) have identical cut functions yet disagree on an edge of rank $2u+1$.
+  \item Without any sparsity cap, if $\sum_e w_1(e) \le M$ and $\sum_e w_2(e) \le M$, then for every $E \subseteq V$,
+  \[
+    |w_1(E) - w_2(E)| \le \sqrt{6}\, M \,(4/5)^{|E|/2}.
+  \]
+\end{enumerate}
+\end{theorem}
+
+\paragraph{Overview of techniques.}
+Three new devices drive Theorem~\ref{thm:main}. First, Section~\ref{sec:demix} introduces a three-table interval dynamic program $I_m(f; a, b)$ for $f = A + R B$ (where $R B(x) = B(1-x)$) that returns a singleton equal to the true physical coefficient whenever $(a+c)(b+d) < 2^m$, even when guessed budgets are infeasible. Second, Section~\ref{sec:walsh} develops positive Boolean Walsh prefix interpolation using $GF(2^\ell)$ Vandermonde syndromes and Hankel locator systems, yielding a splitter-free large-edge witness detector that tolerates high-degree aliasing because nonnegative Walsh masses never cancel. Third, Section~\ref{sec:online} combines a two-phase persistent mark graph (where each physical edge pays for at most $\binom{r}{2}$ marks across all future contractions, bounding final mark degeneracy) with positive-spectrum uncentered local marginal learning and a zero-one realization linear program.
+
+\paragraph{Limits and open problems.}
+Theorem~\ref{thm:main} requires a known weight floor $a > 0$ and has quartic dependence on $k = \lambda/a$. It does not give a uniform subquadratic CUT-query bound for unrestricted real-weighted or arbitrary-$\lambda$ unweighted hypergraph global minimum cut, nor a superlinear query lower bound for symmetric submodular function minimization.
+
+\section{Integrality obstruction: Proof of Theorem~\ref{thm:nphard}}\label{sec:nphard}
+
+Encode a cut $S \subseteq V$ by signs $z_i = (-1)^{\mathbf{1}[i \in S]}$, and let $\chi_T(z) = \prod_{i \in T} z_i$ for $T \subseteq V$.
+
+\begin{lemma}[Walsh expansion of hypergraph cuts]\label{lem:walsh-cut}
+For any nonloop edge $e \subseteq V$ of size $s \ge 2$,
+\begin{equation}\label{eq:walsh-cut}
+  \delta_e(S) = 1 - 2^{1-s} \sum_{\substack{T \subseteq e \\ |T| \text{ even}}} \chi_T(z).
+\end{equation}
+Consequently, for any nonnegative hypergraph $H = (V, E, w)$, the normalized Walsh coefficient $\widehat{c_H}(T) = 2^{-n}\sum_{z \in \{\pm 1\}^n} c_H(z)\chi_T(z)$ vanishes for all odd $|T|$, and for every nonempty even $T$,
+\[
+  \widehat{c_H}(T) = -\sum_{e \supseteq T} 2^{1-|e|} w(e) \le 0,
+\]
+with strict inequality if and only if $T \subseteq e$ for some edge $e$ with $w(e) > 0$.
+\end{lemma}
+
+\begin{proof}
+An edge $e$ fails to cross $S$ if and only if all $z_i$ ($i \in e$) equal $+1$ or all equal $-1$. Expanding the two indicators gives
+\[
+  1 - \delta_e(S) = \prod_{i \in e}\frac{1+z_i}{2} + \prod_{i \in e}\frac{1-z_i}{2} = 2^{1-s}\sum_{\substack{T \subseteq e \\ |T| \text{ even}}} \chi_T(z).
+\]
+Rearranging yields~\eqref{eq:walsh-cut}. Linearity and character orthogonality give the coefficient formula and strict-sign characterization.
+\end{proof}
+
+See also Fujishige and Patkar~\cite{fp01} for classical set-function characterizations of hypergraph cut realizability.
+
+\begin{proof}[Proof of Theorem~\ref{thm:nphard}]
+Let $G = (V, E_G)$ be an instance of triangle edge partition: decide whether $E_G$ can be partitioned into edge-disjoint triangles. Holyer~\cite{holyer81} proved that this problem is NP-complete.
+
+Given $G$, simulate an exact CUT oracle by assigning every graph edge in $E_G$ weight $1/2$, and set the integer threshold $k = |E_G| + 1$ so that no cut is saturated. Each oracle call takes polynomial time in $|V|$.
+
+If $E_G$ partitions into edge-disjoint triangles, replacing each triangle by a unit-weight $3$-edge produces an integral hypergraph with the exact same cut function, because every nontrivial split of a $3$-set crosses two of its three edges of weight $1/2$. Thus on yes instances, the simulated oracle is a valid integral hypergraph CUT oracle.
+
+Conversely, suppose $J$ is any nonnegative integer-weighted hypergraph matching this oracle on every cut. Because the simulated half-weight graph has $\widehat{c_G}(T) = 0$ for every $4$-element subset $T$, Lemma~\ref{lem:walsh-cut} forces $J$ to contain no positive edge of rank $4$ or higher. Every positive edge of $J$ therefore has size $2$ or $3$. Replace each $3$-edge of $J$ of weight $w_e$ by its three pairs of weight $w_e/2$, obtaining a graph $G'$ with the same cut function as $G$. By Lemma~\ref{lem:walsh-cut} applied to $2$-element sets, pair Walsh coefficients uniquely determine graph edge weights: $\widehat{c_{G'}}(\{u,v\}) = -\frac{1}{2} w_{G'}(u,v)$. Hence $w_{G'}(u,v) = 1/2$ for every $\{u,v\} \in E_G$ and $0$ otherwise. Because $J$ is integer-weighted, no $2$-edge of $J$ can have positive weight (that would force $w_{G'}(u,v) \ge 1 > 1/2$), and every $3$-edge of $J$ must have weight $1$ and cover disjoint pairs of $E_G$. Thus the $3$-edges of $J$ form an exact partition of $E_G$ into triangles.
+
+If a deterministic polynomial-time algorithm produced an integer certificate on every valid integral hypergraph oracle, running it on the simulated oracle up to its yes-instance time bound and checking whether the returned $3$-edges partition $E_G$ would decide Holyer's problem in polynomial time.
+\end{proof}
+
+\section{Sparse reflection, cut identifiability, and the interval DP}\label{sec:demix}
+
+Work with ordinary Boolean multilinear polynomials $P(x) = \sum_{S \subseteq [m]} P_S \prod_{i \in S} x_i$ over $\R$. Write $s(P) = |\{S : P_S \neq 0\}|$ for its monomial sparsity (including the constant term $S = \emptyset$), $\|P\|_1 = \sum_S |P_S|$ for its $\ell_1$ coefficient norm, and $(R P)(x) = P(1 - x)$ for its reflection.
+
+\subsection{Proof of Theorem~\ref{thm:ident}}
+
+Bl\"aser, Dutta, Dutta, and Jindal~\cite[Theorem 1.3]{bddj26} prove that for any multivariate polynomial $f$ and shift $g(x) = f(x+a)$ over a field of characteristic zero (or exceeding $\deg f$), every monomial $x^\gamma$ in the support of $f$ satisfies $\prod_{i \in \supp(a)}(\gamma_i + 1) \le s(f)s(g)$. (See also Forbes~\cite[Theorem 6.12]{forbes21} for trailing-monomial shift bounds.) Taking $f(y) = P(-y)$ and $a = (-1,\dots,-1)$ yields the multilinear reflection bound
+\begin{equation}\label{eq:ref-sparse}
+  s(P)\,s(R P) \ge 2^{|E|} \qquad \text{whenever } P_E \neq 0.
+\end{equation}
+We also record the short inductive proof alongside its $L_1$ counterpart.
+
+\begin{lemma}[Reflection sparsity and $L_1$ stability]\label{lem:ref-l1}
+For every multilinear polynomial $P$ on $m$ variables and every $E \subseteq [m]$:
+\begin{enumerate}
+  \item If $P_E \neq 0$, then $s(P)\,s(R P) \ge 2^{|E|}$.
+  \item $\|P\|_1\,\|R P\|_1 \ge (5/4)^{|E|}\,|P_E|^2$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+Restricting every variable outside $E$ to $0$ in $P$ sets those variables to $1$ in $R P$, preserves the coefficient $P_E$, and cannot increase either $s(\cdot)$ or $\|\cdot\|_1$ (terms with the same restriction onto $E$ merge). Thus it suffices to take $E = [r]$ and induct on $r$, with $r=0$ immediate.
+
+Write $P = U + x_r V$ where $U, V$ depend on $x_1,\dots,x_{r-1}$. Then $R P = R(U+V) - x_r R V$, so
+\[
+  s(P) = s(U) + s(V), \quad s(R P) = s(R(U+V)) + s(R V),
+\]
+and the same additive identities hold for $\|\cdot\|_1$. Let $w = P_{[r]} = V_{[r-1]}$.
+
+For (1), put $a = s(V)$, $b = s(R V)$, $c = s(U)$, $d = s(R(U+V))$. By induction $ab \ge 2^{r-1}$. Since $(U+V)_{[r-1]} - U_{[r-1]} = w \neq 0$, at least one of $U_{[r-1]}$ and $(U+V)_{[r-1]}$ is nonzero. If $U_{[r-1]} \neq 0$, then $R U = R(U+V) - R V$ gives $s(R U) \le b + d$, so $c(b+d) \ge s(U)s(R U) \ge 2^{r-1}$; adding $a(b+d) \ge ab \ge 2^{r-1}$ gives $(a+c)(b+d) \ge 2^r$. If $(U+V)_{[r-1]} \neq 0$, then $s(U+V) \le a + c$, so $(a+c)d \ge 2^{r-1}$; adding $(a+c)b \ge ab \ge 2^{r-1}$ again gives $(a+c)(b+d) \ge 2^r$.
+
+For (2), put $a = \|V\|_1$, $b = \|R V\|_1$, $c = \|U\|_1$, $d = \|R(U+V)\|_1$. By induction $ab \ge (5/4)^{r-1}|w|^2$. Since $(U+V)_{[r-1]} - U_{[r-1]} = w$, at least one of $|U_{[r-1]}|$ and $|(U+V)_{[r-1]}|$ is at least $|w|/2$. In the first case $\|R U\|_1 \le b+d$ gives $c(b+d) \ge (5/4)^{r-1}|w|^2/4$, and adding $ab$ (which is disjoint from $c(b+d)$ inside $(a+c)(b+d)$) yields $(a+c)(b+d) \ge (5/4)^r|w|^2$. In the second case $\|U+V\|_1 \le a+c$ gives $(a+c)d \ge (5/4)^{r-1}|w|^2/4$, and adding $ab$ (disjoint from $(a+c)d$) gives the same bound.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:ident}]
+For any hypergraph weight function $w$ on nonloop edges, $\delta_e(x) = 1 - \prod_{i \in e} x_i - \prod_{i \in e}(1-x_i)$ on $\{0,1\}^n$. Setting $d_e = w_1(e) - w_2(e)$ and $P(x) = \sum_e d_e \prod_{i \in e} x_i$, cut equality $c_{w_1} = c_{w_2}$ on $\{0,1\}^n$ is equivalent to the multilinear identity
+\begin{equation}\label{eq:cut-poly}
+  P(x) + (R P)(x) = \sum_e d_e.
+\end{equation}
+Because edges are nonempty, $P$ has no constant term ($P_\emptyset = 0$).
+
+For (1), $s(P) \le 2B$ and~\eqref{eq:cut-poly} implies $s(R P) \le 2B + 1$. If $d_E \neq 0$, Lemma~\ref{lem:ref-l1}(1) gives $2^{|E|} \le 2B(2B+1)$, proving $|E| \le \lfloor \log_2(2B(2B+1))\rfloor$.
+
+For (2), take disjoint sets $A, B'$ of sizes $u$ and $u+1$ ($u \ge 2$), let $T(x) = (\prod_{i \in A} x_i)\prod_{j \in B'}(1 - x_j)$, and set $P = T - R T$. Then $P + R P = 0$ and $P(1,\dots,1) = 0$ (since $|A|, |B'| \ge 2$), and $P_\emptyset = 0$. The coefficient of the full monomial $\prod_{i \in A \cup B'} x_i$ in $T$ is $(-1)^{u+1}$ and in $-R T$ is $-(-1)^u = (-1)^{u+1}$, so its coefficient in $P$ has magnitude $2$. Expanding $T$ and $R T$, the positive and negative parts of $P$ yield two cut-equivalent integral hypergraphs disagreeing on $A \cup B'$ (rank $2u+1$), each with total unit-copy count $\frac{1}{2}\|P\|_1 = 3 \cdot 2^{u-1}$ (counting each monomial's integer weight before aggregating parallel copies; every nonempty term except the single top-degree collision contributes $\pm 1$ on one side).
+
+For (3), $\|P\|_1 \le \sum_e |d_e| \le 2M$. Since $P_\emptyset = 0$, \eqref{eq:cut-poly} gives $\|R P\|_1 = |\sum_e d_e| + \|P\|_1 \le M + 2M = 3M$. Applying Lemma~\ref{lem:ref-l1}(2) yields $(5/4)^{|E|} |d_E|^2 \le 6 M^2$, so $|d_E| \le \sqrt{6}\, M (4/5)^{|E|/2}$.
+\end{proof}
+
+\subsection{Three-table interval dynamic program}
+
+Suppose we are given the full truth table of a function $f : \{0,1\}^m \to \R$ of the form $f = A + R B$, where $A$ and $B$ are multilinear polynomials with real signed coefficients and $s(A) \le a$, $s(B) \le b$. We want the top coefficient $A_{[m]}$ without solving a sparse decomposition problem or rounding.
+
+Define a recursive interval $I_m(f; a, b) \subseteq \R$ (either empty, a closed interval $[L, U]$, or $(-\infty, +\infty)$) for integers $a, b \ge 0$:
+\begin{itemize}
+  \item \textbf{Base $m = 0$ ($f \in \R$):} if $a = 0$, return $[0, 0]$ if $b > 0$ or $f = 0$, else $\emptyset$; if $b = 0$ and $a > 0$, return $[f, f]$; if $a > 0$ and $b > 0$, return $(-\infty, +\infty)$.
+  \item \textbf{Step $m \ge 1$:} let $f_0, f_1 : \{0,1\}^{m-1} \to \R$ be the restrictions at $x_m = 0$ and $x_m = 1$, and let $g = f_1 - f_0$. Over all integers $0 \le i \le a$ and $0 \le j \le b$, compute
+  \[
+    V = I_{m-1}(f_0; a - i, b), \quad W = I_{m-1}(f_1; a, b - j), \quad Z = I_{m-1}(g; i, j),
+  \]
+  and form $Z \cap (W - V)$ using Minkowski interval subtraction ($[w_1, w_2] - [v_1, v_2] = [w_1 - v_2, w_2 - v_1]$). Return the closed interval hull of the union of all nonempty intersections $Z \cap (W - V)$ (or $\emptyset$ if none is nonempty).
+\end{itemize}
+One may also short-circuit axis states ($a = 0$ or $b = 0$) by computing the exact M\"obius transform of $f$ or $R f$ and checking sparsity directly; this returns an exact singleton or $\emptyset$ inside the recursive interval.
+
+\begin{lemma}[Interval DP soundness and cross-budget separation]\label{lem:dp}
+For every $m \ge 0$, every table $f : \{0,1\}^m \to \R$, and all integers $a, b, c, d \ge 0$:
+\begin{enumerate}
+  \item \textbf{Soundness.} If $f = A + R B$ with $s(A) \le a$ and $s(B) \le b$, then $A_{[m]} \in I_m(f; a, b)$.
+  \item \textbf{Cross-budget separation.} If both $I_m(f; a, b)$ and $I_m(f; c, d)$ are nonempty and $(a+c)(b+d) < 2^m$, then both intervals equal the same singleton $\{v\}$. (Neither budget pair is assumed feasible.)
+  \item \textbf{Complexity.} Memoizing by variable status ($0$, $1$, or difference) uses $O(3^m)$ subtables and $2^{O(m)}\,\mathrm{poly}(a+1, b+1)$ arithmetic operations, with polynomial bit-length growth on rational tables.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+We prove (1) and (2) by induction on $m$. At $m = 0$, (1) is immediate; for (2), $(a+c)(b+d) < 1$ forces $a+c = 0$ (so $a = c = 0$, giving $[0,0]$ on both sides) or $b+d = 0$ (so $b = d = 0$, giving $[f,f]$ on both sides since both are nonempty).
+
+For $m \ge 1$ and (1), write $A = A_0 + x_m A_1$ and $B = B_0 + x_m B_1$. Then
+\[
+  f_0 = A_0 + R(B_0 + B_1), \qquad f_1 = (A_0 + A_1) + R B_0, \qquad g = A_1 + R(-B_1).
+\]
+Set $i = s(A_1) \le a$ and $j = s(B_1) \le b$. Then $s(A_0) = s(A) - i \le a - i$, $s(B_0 + B_1) \le s(B) \le b$, $s(A_0 + A_1) \le s(A) \le a$, $s(B_0) = s(B) - j \le b - j$, and $s(-B_1) = j$. By induction, $(A_0)_{[m-1]} \in V$, $(A_0 + A_1)_{[m-1]} \in W$, and $(A_1)_{[m-1]} \in Z$. Since $A_{[m]} = (A_1)_{[m-1]} = (A_0 + A_1)_{[m-1]} - (A_0)_{[m-1]}$, we have $A_{[m]} \in Z \cap (W - V) \subseteq I_m(f; a, b)$.
+
+For (2), compare any surviving split $(i, j)$ for $(a, b)$ (giving nonempty $Z \cap (W - V)$) with any surviving split $(i', j')$ for $(c, d)$ (giving nonempty $Z' \cap (W' - V')$). Write $p = a+c$, $t = b+d$, $p_1 = i + i'$, $t_1 = j + j'$, $p_0 = p - p_1$, $t_0 = t - t_1$. If $p_1 t_1 < 2^{m-1}$, then by induction $Z$ and $Z'$ equal the same singleton $\{v\}$, so both nonempty intersections equal $\{v\}$. Otherwise $p_1 t_1 \ge 2^{m-1}$, which implies
+\[
+  p_0 t = p t - p_1 t \le p t - p_1 t_1 < 2^m - 2^{m-1} = 2^{m-1}
+\]
+and similarly $p t_0 < 2^{m-1}$. By induction, $V$ and $V'$ equal the same singleton $\{v_0\}$, and $W$ and $W'$ equal the same singleton $\{v_1\}$. Hence $W - V = W' - V' = \{v_1 - v_0\}$, so both nonempty intersections equal $\{v_1 - v_0\}$. Because every surviving split on one side yields the same singleton as every surviving split on the other side, taking interval hulls preserves that unique singleton.
+
+For (3), fixing a variable order, each processed coordinate is set to $0$, set to $1$, or differenced, giving at most $3^m$ distinct tables. Each table has $(a+1)(b+1)$ budget pairs, and each state tests at most $(a+1)(b+1)$ splits. Interval arithmetic uses only addition, subtraction, and order comparisons; exact rational endpoints grow by at most $m$ additions/subtractions in depth, keeping bit lengths polynomial.
+\end{proof}
+
+\paragraph{Application to projected cut tables.}
+For a hypergraph with at most $b$ positive nonloop types, $-c(x) = P(x) + (R P)(x) - \sum_e w_e$, where the constant folds into $R P$. Restricting all variables outside $E$ to $0$ preserves the coefficient $w_E$ in $P$ and keeps budgets $(b, b+1)$. Applying Lemma~\ref{lem:dp} with $(a,b) = (c,d) = (b, b+1)$, we obtain the exact physical weight $w_E$ as the unique singleton of $I_{|E|}(-c|_E; b, b+1)$ whenever
+\begin{equation}\label{eq:dp-cutoff}
+  2^{|E|} > 4b(b+1).
+\end{equation}
+Define $q(b)$ to be the smallest even integer satisfying~\eqref{eq:dp-cutoff}, so $q(b) = 2\log_2 b + O(1)$.
+
+\section{Positive Walsh prefix interpolation and splitter-free edge recovery}\label{sec:walsh}
+
+\subsection{Positive Boolean Walsh interpolation}
+
+Let $f : \{\pm 1\}^d \to \R$ have a nonnegative Walsh expansion $f(z) = \sum_{T \subseteq [d]} c_T \chi_T(z)$ with $c_T \ge 0$ for all $T$. Let $L \in \F_2^{h \times d}$ be a binary linear syndrome map sending the incidence vector of $T$ to $L T \in \F_2^h$.
+
+\begin{lemma}[Positive prefix syndrome learner]\label{lem:pos-learn}
+Given $f$ with $c_T \ge 0$, a syndrome matrix $L \in \F_2^{h \times d}$, and a bin cap $s \ge 1$, a deterministic algorithm either recovers all nonzero syndrome masses $m(u) = \sum_{T : L T = u} c_T$ (if at most $s$ syndromes have positive mass) or reports overflow (if more than $s$ syndromes have positive mass). It makes at most $1 + h s$ evaluations of $f$ and runs in deterministic $\mathrm{poly}(h, s)$ arithmetic operations.
+\end{lemma}
+
+\begin{proof}
+Maintain the set $K \subseteq \F_2^j$ of prefix syndromes with positive mass after processing the first $j$ rows of $L$. Start at $j = 0$ with $m(\emptyset) = f(1,\dots,1) = \sum_T c_T$ (stopping if $0$).
+
+Given $K$ at step $j$ with $|K| \le s$, let $y_u = m(u 0) - m(u 1)$ for $u \in K$. For any mask $v \in \F_2^j$, letting $z(v)$ be the sign vector corresponding to the binary XOR of row $j+1$ of $L$ with $\sum_{r=1}^j v_r L_r$, we have
+\[
+  f(z(v)) = \sum_{u \in K} (-1)^{v \cdot u}\, y_u,
+\]
+because any prefix $u \notin K$ has zero total mass and, since $c_T \ge 0$, zero mass on both children $u0$ and $u1$. Build a set of $|K|$ masks $v$ whose evaluation rows $((-1)^{v \cdot u})_{u \in K}$ are linearly independent without enumerating $\F_2^j$: start with the all-zero mask (all-ones row), and for each coordinate $r = 1, \dots, j$, multiply each current basis row pointwise by $((-1)^{u_r})_{u \in K}$ and retain a linearly independent subset via Gaussian elimination. By induction, after $r$ coordinates the kept rows span all masks supported on $\{1,\dots,r\}$; after $j$ coordinates they span all rows, which have full rank $|K|$ by character orthogonality. Query $f(z(v))$ at these $|K|$ masks, solve for $y_u$, and split $m(u 0) = (m(u) + y_u)/2$, $m(u 1) = (m(u) - y_u)/2$. Keep positive children; if the new count exceeds $s$, report overflow. Each of the $h$ steps makes at most $s$ evaluations.
+\end{proof}
+
+To decode sets of size at most $r$ on $d$ variables, construct the finite field $\F_{2^\ell}$ with $\ell = \max(1, \lceil \log_2 d \rceil)$ in $\mathrm{poly}(d)$ time (testing monic polynomials of degree $\ell$ for irreducibility by trial division) and choose $d$ distinct elements $\alpha_1, \dots, \alpha_d \in \F_{2^\ell}$. Take $L$ to be the binary expansion of the columns $(1, \alpha_i, \alpha_i^2, \dots, \alpha_i^{2r-1})$ (using $0^0 = 1$), dropping linearly dependent binary rows if desired. Then $h \le 2r\ell = O(r \log(2d))$, and any at most $2r$ columns are linearly independent over $\F_2$ by the Vandermonde determinant.
+
+Given a syndrome $u$ (power sums $s_0, \dots, s_{2r-1} \in \F_{2^\ell}$), recover its unique preimage of size at most $r$ (if one exists) by testing degrees $t = 0, \dots, r$ in order: solve the linear Hankel system $\sum_{i=0}^{t-1} h_i s_{j+i} = s_{j+t}$ for $0 \le j < 2r - t$. For a true $t$-set $T = \{\alpha_{i_1}, \dots, \alpha_{i_t}\}$, the leading $t \times t$ Hankel minor factors as $V V^\top$ where $V_{a,b} = \alpha_{i_b}^a$, so $\det(V V^\top) = (\det V)^2 \neq 0$ over $\F_{2^\ell}$ (including characteristic $2$). No locator of degree strictly smaller than $t$ can annihilate $t$ distinct elements by the same Vandermonde nonsingularity. Evaluating the resulting monic locator at all $\alpha_1, \dots, \alpha_d$ recovers its roots and verifies the syndrome and cardinality in $\mathrm{poly}(d, r)$ time. Combining with Lemma~\ref{lem:pos-learn} gives exact positive sparse Walsh learning in $O(1 + s r \log(2d))$ queries and $\mathrm{poly}(d, r, s)$ time.
+
+\subsection{Splitter-free large-edge probe}\label{sec:probe}
+
+Let $F$ be a hypergraph cut oracle on a universe $U$ of size at most $n$, with positive weights at least $1$ and total edge mass at most a known integer $b \ge 1$ (hence at most $b$ positive edge types). Let $q = q(b)$ be the smallest even integer satisfying~\eqref{eq:dp-cutoff}. We want either to return an actual physical edge $e$ of size $|e| \ge q$ together with its exact aggregate weight $w(e) \ge 1$, or to certify that every positive edge of $F$ has size strictly less than $q$.
+
+\begin{enumerate}
+  \item \textbf{Capped union scan.} Assign each vertex in $U$ its distinct $\lceil \log_2 n \rceil$-bit label. For each bit position and each of its two half-spaces, delete vertices already reported in earlier half-spaces and run recursive binary splitting, pruning any subset $Z$ with $F(Z) = 0$ and reporting positive singletons, stopping as soon as $b(q-1)+1$ distinct vertices have been reported. Every positive node splits some edge and therefore has a descendant member whose entire root-to-leaf path remains positive; charging positive nodes at each depth to distinct newly reported leaves (plus at most one incomplete root-to-leaf path upon early termination) bounds total queries by $O((1 + bq)\log(2n))$. Let $Y$ be the reported set. If the cap $b(q-1)+1$ is reached, pigeonhole forces some edge to contain at least $q$ members of $Y$; otherwise $Y$ is the entire union of all nonloop edges.
+  \item \textbf{Aliasing-safe first-high-prefix witness.} If $|Y| < q$, certify no edge has size $\ge q$. Otherwise, for any prefix $Y_m$ of $Y$ ($q \le m \le |Y|$), restrict $b - F$ to signs on $Y_m$ by fixing all signs outside $Y_m$ to $+1$. For each edge $e$ with $A = e \cap Y_m$, if $e \subseteq Y_m$ then $1 - \delta_e$ equals $2^{1-|A|}\sum_{T \subseteq A,\, |T| \text{ even}} \chi_T$ by Lemma~\ref{lem:walsh-cut}; if $e \not\subseteq Y_m$ then $e$ is uncut on $Y_m$ precisely when every vertex in $A$ has sign $+1$, so $1 - \delta_e = \prod_{i \in A}\frac{1+z_i}{2} = 2^{-|A|}\sum_{T \subseteq A}\chi_T$. In both cases every nonconstant Walsh coefficient of $-\delta_e$ on $Y_m$ is nonnegative, and the constant term of $b - F|_{Y_m}$ is $b - \sum_e w_e(1 - \mathrm{const}(1 - \delta_e)) \ge b - \sum_e w_e \ge 0$. Thus $b - F|_{Y_m}$ has an entirely nonnegative Walsh spectrum.
+
+  Run Lemma~\ref{lem:pos-learn} on $b - F|_{Y_m}$ with the Vandermonde syndrome map of degree parameter $q$ and cap $1 + b 2^{q-1}$. Declare $Y_m$ \emph{high} on overflow, an undecodable syndrome, or a decoded frequency of size $\ge q$. If every edge meets $Y_m$ in fewer than $q$ vertices, there are at most $1 + b 2^{q-1}$ distinct frequencies, all of degree $< q$, so the test never declares high. Conversely, if some edge $e$ meets $Y_m$ in at least $q$ vertices, every $q$-subset $T \subseteq e \cap Y_m$ ($q$ even) receives a strictly positive Walsh coefficient (from $2^{1-|e|}$ if $e \subseteq Y_m$ or $2^{-|e \cap Y_m|}$ if $e \not\subseteq Y_m$). Because all coefficients are nonnegative, no other term can cancel $T$, and its syndrome differs from every set of size $\le q$ other than $T$; thus the test must declare $Y_m$ high even if higher-degree frequencies alias.
+
+  If $Y$ is not high, certify all edges have size $< q$. Otherwise binary search for the smallest $m$ such that $Y_m$ is high ($O(\log(2+bq))$ steps). Adding the $m$-th vertex increased every edge intersection by at most $1$, so at $Y_m$ every edge meets $Y_m$ in at most $q$ vertices. Rerunning Lemma~\ref{lem:pos-learn} on $Y_m$ with cap $1 + b 2^q$ cannot overflow and outputs a true $q$-element subset $T \subseteq Y_m$ contained in some physical edge of $F$.
+  \item \textbf{Exact full-edge recovery.} For any $Z$ with $T \subseteq Z \subseteq U$, form the quotient of at most $q + 2$ bins: the $q$ singletons of $T$, one bin for $Z \setminus T$ (if nonempty), and one bin for $U \setminus Z$ (if nonempty). Query $F$ on all at most $2^{q+2}$ bin unions. The total weight of physical edges of $F$ containing $T$ and contained in $Z$ equals the weight of projected type $T$ plus (when $Z \neq T$) the weight of projected type $T \cup \{Z \setminus T\}$. Both types have cardinality at least $q$, so Lemma~\ref{lem:dp} computes their exact physical weights in $2^{O(q)}\mathrm{poly}(b)$ time. Starting at $Z = U$, attempt to delete $U \setminus T$ by recursive group halving: if deleting a block $g$ leaves the containment weight positive, commit $Z \leftarrow Z \setminus g$; otherwise split $g$ in half and recurse on both halves. By monotonicity, every failed group deletion meets the final edge $e$, so the search makes $O((1+|e|)\log(2n))$ containment calls and terminates at an inclusion-minimal $Z = e$ whose containment weight is the exact aggregate weight $w(e) \ge 1$ of the physical edge $e$.
+\end{enumerate}
+
+\section{Online algorithm, surrogate amortization, and realization LP}\label{sec:online}
+
+Rescale oracle values by $1/a$ so every positive edge weight is at least $1$ and the threshold is $k \ge 1$. Set
+\[
+  B = \lceil 2k \rceil, \qquad q = q(B), \qquad r = q + 1, \qquad D = \binom{r}{2}, \qquad C = 2 D \lceil k \rceil.
+\]
+Maintain a partition of $V$ into current blocks (each represented by one original vertex), a multiset $P$ of physically peeled full-weight projected edges, a mark multigraph $M$ on current blocks, an integer surrogate hypergraph $G$ on current blocks, and a list of recorded merge links of weight $k$ between original representatives. Residual queries on a union of blocks $S$ are evaluated by $h(S) = c_H(\bigcup_{v \in S} \mathrm{block}(v)) - c_P(S)$ using at most one cached input CUT call.
+
+Whenever any pair of current blocks has explicit local $G$-connectivity at least $C$ (tested offline via directed max flow on the standard hyperedge in-node/out-node flow network), contract the pair: record a weight-$k$ link between their original representatives, merge the blocks, keep one representative, and project $P, M, G$ (discarding loops).
+
+For any two distinct blocks $x, y$ and $Z$ disjoint from $\{x, y\}$, set
+\[
+  D_{x,y}(Z) = h(Z \cup \{x\}) + h(Z \cup \{y\}) - h(Z) - h(Z \cup \{x, y\}), \quad t = D_{x,y}(\emptyset), \quad F(Z) = t - D_{x,y}(Z).
+\]
+Edges missing either anchor cancel; the pair $\{x,y\}$ contributes twice its weight to $D_{x,y}(Z)$, while every larger edge containing $\{x,y\}$ contributes its weight when its tail $e \setminus \{x,y\}$ is monochromatic in $Z$ and $0$ otherwise. Thus $F$ is the exact cut function of the anchored tails of size at least $2$, and the total anchored mass lies in $[t/2, t]$. If $t \ge 2k$, every cut separating $x$ and $y$ has residual value at least $k$, so contract $\{x,y\}$ immediately. Otherwise run the probe of Section~\ref{sec:probe} on $F$ with integer mass bound $b = \max(1, \lceil t \rceil) \le B$ and $q(b) \le q$. On success, peel the full aggregate edge $e = \mathrm{tail} \cup \{x,y\}$: add $(e, w(e))$ to $P$ and add one surrogate edge $e$ of integer weight $D$ to $G$. Because the entire aggregate weight of $e$ is removed, every remaining residual edge still has weight at least $1$. On failure, every residual edge containing $\{x,y\}$ has size at most $q(b)+1 \le r$.
+
+\subsection{Phase I: Covering all residual pairs}
+
+While an unretired block $x$ exists, let $W$ be the set of other current blocks not adjacent to $x$ in $M$. For $W' \subseteq W$, $h(\{x\}) + h(W') - h(W' \cup \{x\}) > 0$ if and only if some residual edge meets both $x$ and $W'$. Test $W$; if $0$, retire $x$ (no future peel or contraction can create an unmarked residual neighbor of an unchanged retired block; merging $x$ creates a fresh unretired block). Otherwise bisect $W$ in $O(\log(2n))$ queries to locate an unmarked residual neighbor $y$, and probe $\{x, y\}$. If the probe fails to peel or contract, insert one mark on $\{x, y\}$ into both $M$ and $G$ (weight $1$). At most $2n - 1$ block lifetimes occur. On exit from Phase I, every surviving residual edge induces a clique in the simple support of $M$.
+
+\begin{lemma}[Surrogate safety and potential]\label{lem:safety}
+Throughout Phases I and II:
+\begin{enumerate}
+  \item $c_G(S) \le 2 D c_H(\mathrm{lift}(S))$ for every union of current blocks $S$, so every surrogate and anchor contraction preserves all original cuts of value strictly below $k$.
+  \item Total marks plus $\sum_{\text{peels}} (|e| - 1)$ is at most $C(n - 1)$.
+  \item When no surrogate contraction is eligible, the simple support graph of $M$ has degeneracy at most $d = 2(C - 1)$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+For (1), conceptually assign each new mark to a surviving physical residual edge witnessing its pair (weight at least $1$). At the moment this physical edge receives its first mark, it meets at most $r$ blocks. Every later mark assigned to it connects two current blocks descending from distinct members of that first-charge block list; charge the mark to one such pair of original list members. No pair of list members can be charged twice, because an earlier mark between them still projects to a mark between their current descendants unless those descendants have merged. Hence each physical edge is charged at most $D = \binom{r}{2}$ marks over its entire lifetime, giving $c_M \le D c_H$. Independently, peeled surrogate edges have weight $D$ per disjoint physical edge of weight $\ge 1$, giving $c_{D P_{\mathrm{unit}}} \le D c_H$. Adding yields $c_G \le 2 D c_H$.
+
+For (2), let $\mathcal{P}_i$ ($1 \le i \le C$) partition current blocks by local $G$-connectivity at least $i$ (transitive by subadditivity of separating cuts), with $\mathcal{P}_0$ a single class. The potential $\Phi = \sum_{i=1}^C (n - |\mathcal{P}_i|) \le C(n - 1)$ starts at $0$ and never decreases under contraction or insertion. Just before a mark or peel touching $s$ blocks, those $s$ blocks lie in $s$ distinct $\mathcal{P}_C$ classes. Writing $b_i$ for the number of old $\mathcal{P}_i$ classes touched ($b_0 = 1$, $b_C = s$), every pair of touched blocks in the same old $\mathcal{P}_{i-1}$ class gains at least $1$ on every separating cut and therefore merges in the new $\mathcal{P}_i$, reducing $|\mathcal{P}_i|$ by at least $b_i - b_{i-1}$. Summing over $i = 1, \dots, C$ gives $\Delta\Phi \ge s - 1$.
+
+For (3), take any subset $W$ of $m \ge 2$ remaining blocks. Every pair is separated by a full $G$-cut of integer value at most $C - 1$. Recursively split $W$ using such cuts into a binary tree with $m - 1$ internal nodes. Each simple mark adjacency inside $W$ crosses the cut at its first split, so $W$ induces at most $(C - 1)(m - 1)$ simple edges and therefore contains a vertex of degree at most $2(C - 1)$.
+\end{proof}
+
+\subsection{Phase II: Clean-pair revalidation and positive-spectrum marginals}
+
+After Phase I, place all simple adjacencies of $M$ on a pending queue; add no new marks in Phase II. A nonpending (\emph{clean}) adjacency certifies $t < 2k$ and maximum anchored residual rank at most $r$. Pop a pending pair $\{x, y\}$ and probe it: contract if $t \ge 2k$; on a peel, requeue $\{x, y\}$ (needed when multiple long edges share $\{x, y\}$); otherwise mark $\{x, y\}$ clean. Upon any merge of blocks $a, b$, project the queue, discard loops, and requeue the new adjacency to every \emph{common} mark neighbor $z$ of $a$ and $b$.
+
+Because every residual edge remains a clique of $M$, a single-sided neighbor $z$ adjacent to $a$ but not $b$ shares no residual edge with $b$, so its anchored residual family is unchanged up to renaming $a$. For any pair $\{u, v\}$ disjoint from $\{a, b\}$, merging $a, b$ only projects existing tails without turning any proper superset of $\{u, v\}$ into $\{u, v\}$ itself, so neither $t$ nor maximum anchored rank increases. Each common-neighbor invalidation coalesces two simple mark adjacencies into one, so total invalidations are at most the number of simple adjacencies entering Phase II, at most $C(n - 1)$. Thus Phase II executes $O(C n)$ probes in total. On exit, every surviving residual edge has rank at most $r$ and every pair has anchored residual mass at most $B$.
+
+\paragraph{Learning the quotient residual.}
+Order the remaining blocks by minimum-degree elimination in the simple mark graph, so each block $v$ has at most $d_v \le d = 2(C - 1)$ later mark neighbors $W_v$. For $X \subseteq W_v$, define the uncentered local marginal $p_v(X) = h(X \cup \{v\}) - h(X)$. Because every residual edge is a clique of $M$, for any subset $S$ of vertices at or after $v$, $h(S \cup \{v\}) - h(S) = p_v(S \cap W_v)$.
+
+\begin{lemma}[Nonnegative marginal Walsh spectrum]\label{lem:marginal}
+For each residual edge $e \ni v$ with weight $w_e > 0$, later tail $A = e \cap W_v$, and $\beta = \mathbf{1}[e \text{ has no vertex earlier than } v]$, its contribution to $p_v(X)$ is
+\[
+  w_e\left(\mathbf{1}[A \cap X = \emptyset] - \beta\,\mathbf{1}[A \subseteq X]\right).
+\]
+Its Walsh coefficient at $T \subseteq W_v$ is $w_e 2^{-|A|}(1 - \beta(-1)^{|T|}) \ge 0$ for $T \subseteq A$ and $0$ otherwise.
+\end{lemma}
+
+\begin{proof}
+Because all earlier vertices lie outside $X$, $e$ crosses $X \cup \{v\}$ without crossing $X$ precisely when $A \cap X = \emptyset$ (provided $e$ is nonloop; if $A = \emptyset$, $e$ has an earlier vertex so $\beta = 0$ and the expression gives $w_e$). Conversely, $e$ crosses $X$ without crossing $X \cup \{v\}$ precisely when $\beta = 1$ and $A \subseteq X$. Expanding $\mathbf{1}[A \cap X = \emptyset] = \prod_{i \in A}\frac{1+z_i}{2}$ and $\mathbf{1}[A \subseteq X] = \prod_{i \in A}\frac{1-z_i}{2}$ yields the stated Walsh coefficients, which are nonnegative for all $T$ and $\beta \in \{0, 1\}$.
+\end{proof}
+
+Each edge with $A \neq \emptyset$ can be charged to one later neighbor in $W_v$, giving at most $B d_v$ nonconstant contributing types, each of rank at most $r$ (so $|A| \le r - 1$; indeed degree $r - 2$ suffices since $r = q + 1$ is odd and $\beta = 1$ cancels even top frequencies). Hence $p_v$ has a nonnegative Walsh spectrum of degree at most $r - 1$ and at most $1 + B d_v 2^{r-1}$ nonzero frequencies. Lemma~\ref{lem:pos-learn} learns $p_v$ exactly using this explicit sparsity cap. Telescoping in reverse degeneracy order gives $h(S) = \sum_{v \in S} p_v(S \cap W_v)$ for every block union $S$, and multiplying each $p_v$ by $\mathbf{1}[v \in S] = (1 - z_v)/2$ yields the exact global Walsh dictionary $\widehat{h}$ of the residual.
+
+\subsection{Zero-one realization LP, support reduction, and accounting}\label{sec:lp}
+
+Let $E_+$ be the set of nonempty even subsets $T$ with $\widehat{h}(T) < 0$. By Lemma~\ref{lem:walsh-cut}, $E_+$ is precisely the set of nonempty even subsets of positive residual edges. Form the candidate edge family $\mathcal{C}$ consisting of $E_+$ together with every odd subset $e$ of size $3, \dots, r$ obtained by adjoining one block to a set in $E_+$ and keeping $e$ only if all of its even coatoms lie in $E_+$. Then $|\mathcal{C}| \le (n+1)|E_+|$ and $\mathcal{C}$ contains every physical residual edge, while every nonempty even subset of any $e \in \mathcal{C}$ lies in $E_+$. Solve the zero-one nonnegative linear program
+\[
+  \sum_{\substack{e \in \mathcal{C} \\ e \supseteq T}} u_e = -\widehat{h}(T) \qquad (T \in E_+), \qquad u_e \ge 0,
+\]
+and set $w_e = 2^{|e|-1} u_e$. This LP is feasible by physical existence, and any feasible solution reproduces $\widehat{h}$ on all nonempty frequencies and matches $h(\emptyset) = 0$, hence reproduces $h$ identically on all block unions.
+
+Add $P$ to this realization to form $H^*$, then contract all pairs of local $H^*$-connectivity at least $k$ (recording weight-$k$ links and projecting $P$ and the residual realization separately). Let $m$ blocks remain. Recursively split the $m$ blocks by full $H^*$-cuts of value strictly less than $k$. Each surviving edge $e$ of size $j$ crosses exactly $j - 1$ splits in the induced binary tree on its $j$ leaves, so $\sum_e w_e(|e|-1) \le k(m - 1)$ for both the computed quotient and the physical projected residual. Hence the weighted incidence of the quotient plus the $n - m$ weight-$k$ links (each contributing $2k$) is at most $2k(m - 1) + 2k(n - m) = 2k(n - 1)$ in units of $a$. Every cut respecting the final blocks has exact value in $J$; every cut splitting a final block crosses its connected spanning tree of links and therefore has value at least $k$ in both $J$ and $H$ by Lemma~\ref{lem:safety}(1).
+
+For the unweighted support bound, the projected physical residual has total weighted incidence at most $2k(m-1)$ and positive weights $\ge 1$, so it has at most $k(m-1)$ nonloop types and therefore at most $k(m-1)2^{r-1}$ nonempty even frequencies. Eliminating null directions of the scaled even-frequency incidence matrix until at most as many positive columns as rows remain yields a nonnegative realization with at most $k(m-1)2^{r-1}$ edges of rank $\le r$, giving support incidence at most $r k(m-1) 2^{r-1} + 2k(m-1) + 2(n-m) = O(n(1+k)^3 \log(2+k))$.
+
+\paragraph{Query and time accounting.}
+Write $L = \log(2+k)$. Then $q = O(L)$, $2^q = O((1+k)^2)$, and $C, d = O((1+k)L^2)$. Across all $O(C n)$ probes:
+\begin{itemize}
+  \item Block retirements and neighbor bisections: $O(C n \log(2n)) = O(n(1+k)L^2\log(2n))$.
+  \item Capped union scans: $O(C n (1 + B q)\log(2n)) = O(n(1+k)^2 L^3\log(2n))$.
+  \item Prefix witness tests: $O(C n \cdot \log(2+Bq) \cdot (1 + B 2^q) q \log(2+Bq)) = O(n(1+k)^4 L^5)$.
+  \item Full-edge group deletions (charged by Lemma~\ref{lem:safety}(2) to $\sum(|e|-1) \le C(n-1)$): $O(C n \cdot 2^{q+2}\log(2n)) = O(n(1+k)^3 L^2\log(2n))$.
+  \item Local marginal learning: $O(n(1 + B d 2^{r-1}) r \log(2+d)) = O(n(1+k)^4 L^5)$.
+\end{itemize}
+Summing gives $O(n(1+k)^4\log^5(2+k) + n(1+k)^3\log^2(2+k)\log(2n))$ distinct CUT queries. Every offline step (interval DP on $\le q+2$ bins, finite-field construction and Hankel decoding, Gaussian elimination over $O((1+k)^3)$ columns per syndrome bit, directed max flow, and zero-one LP) runs in deterministic polynomial time. For rational/integral inputs, exact polynomial-bit ellipsoid feasibility and column-deletion support extraction (implemented in \texttt{verify/bitlp.py}) give $\mathrm{poly}(n, k, \log(2+M))$ bit complexity; for exact real arithmetic, matrix-dependent LP algorithms~\cite{dnv20} apply because the zero-one constraint matrix has Hadamard-bounded subdeterminants. This completes the proof of Theorem~\ref{thm:main}.
+
+\section{Formal and executable verification}\label{sec:verify}
+
+\begin{itemize}
+  \item \textbf{Lean 4.33.1 + Mathlib formalization (\texttt{lean/HyperCutIdentifiability.lean}):} Fourteen declarations compile under \texttt{-DwarningAsError=true} with zero \texttt{sorry}, zero warnings, and only standard axioms \texttt{[propext, Classical.choice, Quot.sound]}. They machine-check reflection action and sparsity, the logarithmic sparse cut identifiability upper bound of Theorem~\ref{thm:ident}(1) (sharpness in Theorem~\ref{thm:ident}(2) is proved analytically above and not checked in Lean), the $L_1$ reflection bound (Lemma~\ref{lem:ref-l1}(2)), three-table interval DP soundness and cross-budget separation (Lemma~\ref{lem:dp}(1)--(2), without assuming budget feasibility), and Walsh cut and local marginal nonnegativity (Lemmas~\ref{lem:walsh-cut} and~\ref{lem:marginal}).
+  \item \textbf{Python verification suites (\texttt{verify/run\_all.sh}):} All five scripts (\texttt{verify.py}, \texttt{signed.py}, \texttt{check\_lp.py}, \texttt{challenges.py}, \texttt{hub\_stress.py}) use explicit runtime \texttt{check()} guards and pass under \texttt{python -O}. They exercise 166 end-to-end instances (including non-grid rational capacities), 121 interval-DP cross-budget tests, 41-variable sparse positive interpolation, ambiguous degree-5 and degree-7 controls, 85-vertex aliasing/overflow stress, near-boundary rational ellipsoid LPs with end-to-end ellipsoid-backed certificates, and Phase II stress instances (\texttt{hub(10,3)} hiding a rank-10 edge from Phase I, verified across all $2^{20}$ cuts, and \texttt{hub2(4,2)} verifying Phase II exit invariants after common-neighbor requeue).
+\end{itemize}
+
+\begin{thebibliography}{99}
+\bibitem{apers22} S.~Apers, Y.~Efron, P.~Gawrychowski, T.~Lee, S.~Mukhopadhyay, and D.~Nanongkai. Cut query algorithms with star contraction. \emph{FOCS 2022}, \url{https://arxiv.org/abs/2201.05674}.
+\bibitem{bddj26} M.~Bl\"aser, P.~Dutta, S.~Dutta, and G.~Jindal. Shift sparsity bounds for multivariate polynomials. Preprint, October 2026, \url{https://arxiv.org/abs/2610.27168}.
+\bibitem{cl26} D.~Chakrabarty and H.~Liao. Query complexity of hypergraph connectivity and learnability using CUT oracles. \emph{ESA 2026} (LIPIcs Vol.~388, Article 150), \url{https://arxiv.org/abs/2607.01216}.
+\bibitem{cq21} C.~Chekuri and K.~Quanrud. Isolating cuts, (bi-)submodularity, and faster algorithms for connectivity. \emph{ICALP 2021}, \url{https://arxiv.org/abs/2103.12908}.
+\bibitem{cx16} C.~Chekuri and C.~Xu. Computing minimum cuts in hypergraphs. \emph{SODA 2017}, \url{https://arxiv.org/abs/1607.08682}.
+\bibitem{dnv20} D.~Dadush, B.~Natura, and L.~A.~V\'egh. Revisiting Tardos's framework for linear programming: faster exact solutions using approximate solvers. \emph{FOCS 2020}, \url{https://arxiv.org/abs/2009.04942}.
+\bibitem{forbes21} M.~A.~Forbes, A.~Shpilka, I.~Tzameret, and A.~Wigderson. Proof complexity lower bounds from algebraic circuit complexity. \emph{Theory of Computing} 17(10):1--88, 2021.
+\bibitem{fp01} S.~Fujishige and S.~B.~Patkar. Realization of set functions as cut functions of graphs and hypergraphs. \emph{Discrete Mathematics} 226(1--3):199--210, 2001.
+\bibitem{harvey08} N.~J.~A.~Harvey. Matchings, matroids and submodular functions. PhD thesis, MIT, 2008.
+\bibitem{holyer81} I.~Holyer. The NP-completeness of some edge-partition problems. \emph{SIAM Journal on Computing} 10(4):713--717, 1981.
+\bibitem{jiang21} H.~Jiang. Minimizing convex functions with integral minimizers. \emph{SODA 2021}, \url{https://arxiv.org/abs/2007.01445}.
+\bibitem{lee26} T.~Lee. Deterministic cut query algorithms for weighted graph minimum cut. Preprint, November 2026, \url{https://arxiv.org/abs/2611.03107}.
+\bibitem{mn20} S.~Mukhopadhyay and D.~Nanongkai. Weighted min-cut: sequential, cut-query, and streaming algorithms. \emph{STOC 2020}, \url{https://arxiv.org/abs/1911.01651}.
+\bibitem{queyranne98} M.~Queyranne. Minimizing symmetric submodular functions. \emph{Mathematical Programming} 82(1--2):3--12, 1998.
+\bibitem{rsw18} A.~Rubinstein, T.~Schramm, and S.~M.~Weinberg. Computing exact minimum cuts without knowing the graph. \emph{ITCS 2018}.
+\end{thebibliography}
+
+\end{document}

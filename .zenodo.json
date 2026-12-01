@@ -1,0 +1,22 @@
+{
+  "title": "Polynomial-time hypergraph CUT-query certificates and an integrality dichotomy",
+  "upload_type": "publication",
+  "publication_type": "preprint",
+  "creators": [
+    {
+      "name": "Blaschke, Chris",
+      "affiliation": "Ax0s"
+    }
+  ],
+  "description": "<p>We give a deterministic polynomial-time algorithm that constructs an exact truncated cut certificate for any hypergraph on n vertices accessed solely through a CUT-value oracle, with no restriction on rank, parity, or hyperedge overlap. Whenever every positive edge weight is at least a known floor a &gt; 0 and k &ge; 1 is any real threshold parameter, the algorithm makes O(n(1+k)^4 log^5(2+k) + n(1+k)^3 log^2(2+k) log(2n)) distinct CUT queries and outputs a nonnegative weighted hypergraph J satisfying min(ka, c_J(S)) = min(ka, c_H(S)) for every subset S, with weighted incidence at most 2k(n-1) in units of a and support incidence O(n(1+k)^3 log(2+k)). In contrast, requiring an integer-weighted certificate in polynomial time on integral hypergraph oracles is NP-hard by reduction from Holyer's triangle edge-partition problem. The algorithm combines a tight logarithmic sparse cut-identifiability threshold (2 log_2 B + O(1)), a three-table interval dynamic program that extracts exact physical edge weights without sparse feasibility search or rounding, splitter-free positive Boolean Walsh prefix interpolation, a two-phase persistent mark graph, and a zero-one realization linear program. The record includes the preprint (LaTeX and PDF), exact Python verification suites with a polynomial-bit rational ellipsoid backend, and a Lean 4.33.1 + Mathlib formalization of the core algebraic and structural theorems.</p>",
+  "license": "cc-by-4.0",
+  "keywords": [
+    "hypergraphs",
+    "cut queries",
+    "minimum cut",
+    "connectivity certificates",
+    "submodular functions",
+    "Lean 4"
+  ],
+  "publication_date": "2026-12-01"
+}

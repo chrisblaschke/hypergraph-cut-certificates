@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use this work, please cite it as below."
+title: "Polynomial-time hypergraph CUT-query certificates and an integrality dichotomy"
+authors:
+  - family-names: Blaschke
+    given-names: Chris
+    affiliation: Ax0s
+date-released: 2026-12-01
+version: "1.0.0"
+license: CC-BY-4.0
+repository-code: "https://github.com/chrisblaschke/hypergraph-cut-certificates"
+url: "https://github.com/chrisblaschke/hypergraph-cut-certificates"
+keywords:
+  - hypergraphs
+  - cut queries
+  - minimum cut
+  - connectivity certificates
+  - submodular functions
+  - Lean 4
