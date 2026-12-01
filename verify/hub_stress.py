@@ -1,11 +1,11 @@
-"""Phase II stress tests: hidden long edge (hub) and common-neighbor requeue (hub2).
+"""Surrogate contraction and Phase II stress tests for the CUT-only solver.
 
 Run under python -O. Uses explicit runtime check() guards rather than assert.
 """
 from collections import Counter
 from fractions import Fraction as Q
 from itertools import combinations
-from math import lcm
+from math import ceil, lcm
 import numpy as np
 from spectra import cut, check, val, subs
 import solver
@@ -35,6 +35,31 @@ def build_hub2():
     return 4, {3: Q(3, 2), 5: Q(3, 2), 6: Q(3, 2), 10: Q(3, 2), 12: Q(2)}
 
 
+def build_surrogate():
+    """Two rank-6 edges, peeled from private pairs, both cross 8 versus 9."""
+    common = (1 << 8) | (1 << 9)
+    return 10, {common | 0b1111: 1, common | (0b1111 << 4): 1}
+
+
+def build_requeue():
+    """Only the marked pair (0, 1) can peel either rank-8 edge in Phase II."""
+    H = {(1 << i) | (1 << j): 2 for i, j in combinations(range(1, 10), 2)
+         if (i, j) != (1, 2)}
+    H[(1 << 0) | (1 << 1) | (1 << 3)] = 1  # mark (0, 1) before 0 absorbs 2
+    H[(1 << 0) | (1 << 2)] = 4
+    common = sum(1 << i for i in range(1, 8))
+    H[common | (1 << 8)] = H[common | (1 << 9)] = 1
+    return 10, H
+
+
+def clean_rank_bound(b):
+    """A failed probe certifies rank at most q(b)+1 (2^q > 4b(b+1), q even)."""
+    q = 2
+    while (1 << q) <= 4 * b * (b + 1):
+        q += 2
+    return q + 1
+
+
 def allcuts(n, E):
     scale = lcm(*(Q(w).denominator for w in E.values())) if E else 1
     s = np.arange(1 << n, dtype=np.int64)
@@ -45,7 +70,7 @@ def allcuts(n, E):
     return acc, scale
 
 
-def verify_instance(name, n, k, H, require_peel=False):
+def verify_instance(name, n, k, H, expected=None):
     st = Counter()
 
     def audit(blocks, P, W):
@@ -60,6 +85,16 @@ def verify_instance(name, n, k, H, require_peel=False):
         for x, y in combinations(blocks, 2):
             t = cut(residual, x) + cut(residual, y) - cut(residual, x | y)
             check(t < 2 * k, f"{name}: over-budget anchor at Phase II exit")
+            # The input projected on the final blocks bounds t at any probe
+            # of their ancestors: weights are positive, and projection can
+            # only add anchored edges or turn one into a two-block edge.
+            pair = x | y
+            full_t = sum((2 if e == pair else 1) * w for e, w in true.items()
+                         if e & pair == pair)
+            b = min(ceil(2 * k), max(1, ceil(full_t)))
+            limit = clean_rank_bound(b)  # also checks the global r bound
+            rank = max((e.bit_count() for e in residual if e & pair == pair), default=0)
+            check(rank <= limit, f"{name}: pair mask {pair}, exit rank {rank} > {limit} (b <= {b})")
         check(
             all(val(W, s) == cut(true, s) - cut(P, s) for s in subs(B)),
             f"{name}: learned residual cuts",
@@ -79,14 +114,18 @@ def verify_instance(name, n, k, H, require_peel=False):
         sum(w * e.bit_count() for e, w in J.items()) <= 2 * k * (n - 1),
         f"{name}: weighted incidence",
     )
-    if require_peel:
-        check(st["peel"] >= 1, f"{name}: expected at least one Phase II peel")
+    for key, count in (expected or {}).items():
+        check(st[key] == count, f"{name}: {key} = {st[key]}, expected {count}")
     print(f"{name}: n={n} k={k} PASS stats={dict(st)}", flush=True)
 
 
 if __name__ == "__main__":
     n1, H1 = build_hub(10, Q(3))
-    verify_instance("hub(10,3)", n1, Q(3), H1, require_peel=True)
+    verify_instance("hub(10,3)", n1, Q(3), H1, {("phase II peel", 3): 1})
     n2, H2 = build_hub2()
     verify_instance("hub2(4,2)", n2, Q(2), H2)
+    n3, H3 = build_surrogate()
+    verify_instance("surrogate", n3, 1, H3, {"surrogate merge": 1, "peel": 2, "anchor merge": 0})
+    n4, H4 = build_requeue()
+    verify_instance("requeue", n4, 4, H4, {("phase II peel", 3): 2})
     print("HUB STRESS PASS", flush=True)

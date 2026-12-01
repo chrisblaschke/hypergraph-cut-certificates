@@ -152,7 +152,9 @@ def solve(n,k,oracle,st=None,audit=None,backend='ellipsoid'):
         tail,w=peel(F,U^e,b,localq,n,st) if t else (0,0)
         if tail:
             edge=e|tail;check(w>=1,'physical floor');P[edge]+=w;G[edge]+=D;cost+=edge.bit_count()-1;st['peel']+=1;scan=True
-            if todo is not None:todo.add(e)
+            if todo is not None:
+                st['phase II peel',e]+=1
+                todo.add(e)
         elif todo is None:M[e]+=1;G[e]+=1;cost+=1;st['mark']+=1;scan=True
     check(cost<=C*(n-1),'potential');H=Counter();T=U
     while T:

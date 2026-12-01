@@ -10,10 +10,19 @@
 
 ## Checking with Lean 4
 
-From any Lean 4.33.1 project with Mathlib built:
+Install [Elan](https://github.com/leanprover/elan) and put it on your `PATH`. From the repository root:
 
 ```sh
-lake env lean -DwarningAsError=true /path/to/HyperCutIdentifiability.lean
+cd lean
+lake exe cache get
+lake build
+lake env lean AuditAxioms.lean
 ```
 
-All 14 audited declarations compile with zero `sorry`, zero warnings, and depend only on the standard Lean axioms `[propext, Classical.choice, Quot.sound]`.
+The package pins Lean 4.33.1 and Mathlib commit `0df444a360eaa60ab8c11dca51a86af692955474`. The build treats proof warnings as errors. The audit prints 14 lines like this:
+
+```text
+'HyperCut.reflect_mobius' depends on axioms: [propext, Classical.choice, Quot.sound]
+```
+
+All 14 lines list these same three axioms. The audit fails if it finds an axiom outside that list or the text `sorry` in the proof source.
