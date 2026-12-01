@@ -2,7 +2,7 @@
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24724464.svg)](https://doi.org/10.5281/zenodo.24724464)
 
-Chris Blaschke (Ax0s). December 1, 2026. Preprint, not peer reviewed. [Read the paper (PDF).](paper/hypergraph-cut-certificates.pdf) Version 1.1.0. Archived release: [v1.0.0 on Zenodo](https://doi.org/10.5281/zenodo.24724465).
+Chris Blaschke (Ax0s). December 1, 2026. Preprint, not peer reviewed. [Read the paper (PDF).](paper/hypergraph-cut-certificates.pdf) Version 1.1.0. Archived releases: [v1.1.0 on Zenodo](https://doi.org/10.5281/zenodo.24732319) and, as release history, [v1.0.0](https://doi.org/10.5281/zenodo.24724465).
 
 Given CUT-value oracle access to an unknown hypergraph on $n$ vertices with no restriction on rank, parity, or overlap, we give a deterministic polynomial-time algorithm that builds an exact truncated cut certificate at any threshold $ka$ above a known positive weight floor $a > 0$. The algorithm makes $O(n(1+k)^4\log^5(2+k) + n(1+k)^3\log^2(2+k)\log(2n))$ distinct queries. By contrast, forcing the output certificate to be integer-weighted on integral hypergraph oracles is NP-hard.
 
