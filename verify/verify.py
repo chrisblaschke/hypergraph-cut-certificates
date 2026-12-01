@@ -40,6 +40,16 @@ def unit():
             tab=[cut(H,s) for s in range(U+1)];check(mixed_weight(tab,E,b)==H[E],'true rational mixed weight');X=U^2;check(mixed_weight(tab,X,b)==H[X],'also absent/other target');ncase+=1
     return len(seen),ncase
 
+def support_reduction():
+    # Four positive columns share just three nonempty even-frequency rows.
+    H = {3: 1, 5: 1, 6: 1, 7: 1}
+    J = reduce_support(Counter(H))
+    check(all(w >= 0 for w in J.values()), "support reduction: negative weight")
+    check(all(cut(J, s) == cut(H, s) for s in range(8)), "support reduction: changed a cut")
+    positive = sum(w > 0 for w in J.values())
+    check(positive <= 3, f"support reduction: {positive} positive edges, expected at most 3")
+
+
 def check_incidence(n, k, J, metadata, name):
     m, r = metadata["m"], metadata["r"]
     weighted = sum(w * e.bit_count() for e, w in J.items())
@@ -64,10 +74,8 @@ def one(n, k, H, st, *, backend="z3"):
     J = solve(n, k, lambda s: cut(H, s), st, audit, backend=backend, metadata=metadata)
     check(all(w > 0 for w in J.values()), f"{name}: positive certificate weights")
     check_incidence(n, k, J, metadata, name)
-    truncated = tuple(min(k, cut(J, s)) for s in range(1 << n))
-    for s, value in enumerate(truncated):
-        check(min(k, cut(H, s)) == value, f"{name}: truncated cut at mask {s}")
-    return truncated
+    for s in range(1 << n):
+        check(min(k, cut(H, s)) == min(k, cut(J, s)), f"{name}: truncated cut at mask {s}")
 
 def end():
     st=Counter();cases=0
@@ -104,10 +112,11 @@ def intervals():
 
 
 if __name__ == '__main__':
+    support_reduction()
     q = radial_lp()
     evaluations, mixed = unit()
     interval_cases = intervals()
     cases, st = end()
     print(f"verify PASS: LP q1={q}, 41-variable interpolation evaluations={evaluations}, "
-          f"mixed tables={mixed}, interval-DP cases={interval_cases}, end-to-end={cases}, "
+          f"mixed tables={mixed}, interval-DP cases={interval_cases}, support reductions=1, end-to-end={cases}, "
           f"peels={st['peel']}, Phase II merges={st['phase II merge']}, ellipsoid=0", flush=True)

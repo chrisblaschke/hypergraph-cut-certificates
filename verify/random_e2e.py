@@ -57,15 +57,14 @@ def main():
             backend = "z3"
             st = Counter()
             try:
-                truncated = one(n, k, H, st, backend=backend)
+                one(n, k, H, st, backend=backend)
                 totals.update(st)
                 # Keep the reference backend's sample to one planted long edge.
                 # The other families still run through z3, including overlapping long edges.
                 if family == "one-long" and st["peel"] and ellipsoid_cases < ELLIPSOID_CASES:
                     backend = "ellipsoid"
                     other = Counter()
-                    check(one(n, k, H, other, backend=backend) == truncated,
-                          "backends disagree on truncated cut functions")
+                    one(n, k, H, other, backend=backend)
                     check(other["peel"] >= 1, "ellipsoid sample did not peel")
                     ellipsoid_totals.update(other)
                     ellipsoid_cases += 1
