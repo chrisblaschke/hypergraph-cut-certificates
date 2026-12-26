@@ -1,25 +1,26 @@
-name: CI
+name: Verify
 
 on:
   push:
   pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 9 5 * *'
 
 permissions:
   contents: read
+  actions: write
 
 jobs:
-  python:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-        with:
-          version: '0.11.21'
-      - run: bash verify/run_all.sh
+  verify:
+    uses: chrisblaschke/research/.github/workflows/verify.yml@main
+    with:
+      python: '3.12'
+      timeout: 30
 
   lean:
+    permissions:
+      contents: read
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
